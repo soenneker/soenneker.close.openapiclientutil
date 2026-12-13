@@ -22,13 +22,14 @@ public sealed class CloseOpenApiClientUtil : ICloseOpenApiClientUtil
 
     public CloseOpenApiClientUtil(ICloseOpenApiHttpClient httpClientUtil, IConfiguration configuration)
     {
-        _client = new AsyncSingleton<ClientState>(async token =>
+        _client = new AsyncSingleton<ClientState>((httpClientUtil, configuration), static async (state, token) =>
         {
-            HttpClient httpClient = await httpClientUtil.Get(token).NoSync();
+            var (clientProvider, config) = ((ICloseOpenApiHttpClient, IConfiguration))state;
+            HttpClient httpClient = await clientProvider.Get(token).NoSync();
 
-            var apiKey = configuration.GetStringStrict("Close:ApiKey");
-            string authHeaderName = configuration["Close:AuthHeaderName"] ?? "Authorization";
-            string? authHeaderValueTemplate = configuration["Close:AuthHeaderValueTemplate"];
+            var apiKey = config.GetStringStrict("Close:ApiKey");
+            string authHeaderName = config["Close:AuthHeaderName"] ?? "Authorization";
+            string? authHeaderValueTemplate = config["Close:AuthHeaderValueTemplate"];
             string authHeaderValue = authHeaderValueTemplate is null
                 ? $"Basic {Convert.ToBase64String(Encoding.UTF8.GetBytes($"{apiKey}:"))}"
                 : authHeaderValueTemplate.Replace("{token}", apiKey, StringComparison.Ordinal);
