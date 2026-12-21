@@ -31,7 +31,7 @@ public sealed class CloseOpenApiClientUtil : ICloseOpenApiClientUtil
             string authHeaderName = config["Close:AuthHeaderName"] ?? "Authorization";
             string? authHeaderValueTemplate = config["Close:AuthHeaderValueTemplate"];
             string authHeaderValue = authHeaderValueTemplate is null
-                ? $"Basic {Convert.ToBase64String(Encoding.UTF8.GetBytes($"{apiKey}:"))}"
+                ? CreateBasicHeader(apiKey)
                 : authHeaderValueTemplate.Replace("{token}", apiKey, StringComparison.Ordinal);
 
             var requestAdapter = new HttpClientRequestAdapter(
@@ -42,10 +42,46 @@ public sealed class CloseOpenApiClientUtil : ICloseOpenApiClientUtil
         });
     }
 
-    public async ValueTask<CloseOpenApiClient> Get(CancellationToken cancellationToken = default)
+    public ValueTask<CloseOpenApiClient> Get(CancellationToken cancellationToken = default)
     {
-        ClientState state = await _client.Get(cancellationToken).NoSync();
-        return state.Client;
+        ValueTask<ClientState> pending;
+        try
+        {
+            pending = _client.Get(cancellationToken);
+        }
+        catch (ObjectDisposedException ex)
+        {
+            return ValueTask.FromException<CloseOpenApiClient>(ex);
+        }
+
+        return pending.IsCompletedSuccessfully
+            ? new ValueTask<CloseOpenApiClient>(pending.Result.Client)
+            : AwaitClient(pending);
+
+        static async ValueTask<CloseOpenApiClient> AwaitClient(ValueTask<ClientState> task) =>
+            (await task.NoSync()).Client;
+    }
+
+    private static string CreateBasicHeader(string apiKey)
+    {
+        const string prefix = "Basic ";
+        int byteCount = checked(Encoding.UTF8.GetByteCount(apiKey) + 1);
+        int length = checked(prefix.Length + (byteCount + 2) / 3 * 4);
+        return string.Create(length, (apiKey, byteCount), static (destination, state) =>
+        {
+            prefix.AsSpan().CopyTo(destination);
+            Span<byte> bytes = state.byteCount <= 256 ? stackalloc byte[state.byteCount] : new byte[state.byteCount];
+            try
+            {
+                Encoding.UTF8.GetBytes(state.apiKey, bytes);
+                bytes[^1] = (byte)':';
+                Convert.TryToBase64Chars(bytes, destination[prefix.Length..], out _);
+            }
+            finally
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes);
+            }
+        });
     }
 
     public void Dispose()
