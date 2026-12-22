@@ -47,7 +47,7 @@
 
     <ItemGroup>
         <PackageReference Include="Soenneker.Kiota.GenericAuthenticationProvider" Version="11.0.71" />
-        <PackageReference Include="Soenneker.Close.HttpClients" Version="11.0.179" />
+        <PackageReference Include="Soenneker.Close.HttpClients" Version="11.0.181" />
         <PackageReference Include="Soenneker.Close.OpenApiClient" Version="11.0.126" />
     </ItemGroup>
 </Project>
